@@ -106,10 +106,13 @@ Every fake MCP server is built by `NewServer` and offers the tools `echo`
   `AdvertiseIss()`, `AdvertiseOfflineAccess()`,
   `OfferScopes(challenge string, supported []string)`,
   `RequireScope(scope string)`, `RedirectWith(params url.Values)`,
-  `RedirectMCP(link string)`.
+  `RedirectMCP(link string)`, `TakeMetadataClient(id string)` (advertise
+  Client ID Metadata Documents, and take `id` as a client without a secret),
+  `NoRegistration()` (no registration endpoint).
 - Observations: `Refreshes() []url.Values`, `Rejected() int`,
   `MCPAuth() []string`, `GrantTypes() []string`, `Registrations() int`,
-  `RequestedScope() (string, bool)`, `AppType() string`.
+  `RequestedScope() (string, bool)`, `AppType() string`,
+  `AuthorizedClient() string`.
 
 ## Invariants
 

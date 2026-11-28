@@ -13,7 +13,7 @@ The `gateway` package is its only user: it supplies the `Refresh` that talks to 
 
 Credentials and their Binding:
 
-- `type Credentials struct`: what a Login leaves behind for one Upstream. It embeds `oauth2.Token` and adds `Scopes` (granted), `TokenURL`, `AuthStyle`, `ClientID` and `ClientSecret` (the client that Dynamic Client Registration issued, if any), `Resource`, `Issuer` and `Config` (a `Binding`).
+- `type Credentials struct`: what a Login leaves behind for one Upstream. It embeds `oauth2.Token` and adds `Scopes` (granted), `TokenURL`, `AuthStyle`, `ClientID` and `ClientSecret` (the client that the Login found, if the Config names none: the Client ID Metadata Document's, or the one that Dynamic Client Registration issued), `Resource`, `Issuer` and `Config` (a `Binding`).
 - `func (c *Credentials) Dead() bool`: whether `c` can't be used any more without a new Login: the access token has expired, and there is no refresh token.
 - `func (c *Credentials) Expired() bool`: whether the access token has expired. A zero `Expiry` never expires.
 - `type Binding struct`: what an Upstream's Config said when its Credentials were issued, and must still say for them to be used. Fields `URL`, `ClientID` (`oauth.clientId`), `Scopes` (`oauth.scopes`).

@@ -376,6 +376,12 @@ An HTTP Upstream with no `Authorization` header uses OAuth when the server asks 
 
 OAuth runs only over HTTPS, or plain HTTP to a loopback address (`localhost`, `127.0.0.1`, `::1`).
 
+A Login needs a client that the authorization server knows. sprut takes the first of these that applies:
+
+1. The client that the Config names in [`oauth.clientId`](#the-oauth-object).
+2. Its Client ID Metadata Document, if the server takes those. The client ID is then the document's URL, `https://marvell.github.io/sprut/oauth/client-metadata.json`, which the server reads; the document is [`pages/oauth/client-metadata.json`](pages/oauth/client-metadata.json).
+3. A client that it registers with Dynamic Client Registration, a new one at each Login.
+
 ### Log in
 
 `sprut serve` never opens a browser. Log in once per Upstream:
@@ -427,7 +433,7 @@ When Credentials die (the server rejects the refresh token, or there is none and
 
 | Field | Meaning |
 | --- | --- |
-| `clientId`, `clientSecret` | A client registered with the authorization server beforehand. Without them, each Login registers a new client with Dynamic Client Registration. |
+| `clientId`, `clientSecret` | A client registered with the authorization server beforehand. Without them, a Login uses sprut's Client ID Metadata Document, or else registers a new client with Dynamic Client Registration (see [OAuth](#oauth)). |
 | `scopes` | Exactly the scopes to request. Without it, sprut requests what the server's challenge names, or else every scope it lists as supported. `[]` requests none. |
 
 Changing `url`, `oauth.clientId` or `oauth.scopes` needs a new Login; changing `oauth.clientSecret` does not.
@@ -474,6 +480,7 @@ Each Agent runs its own `sprut serve` process over stdio, and that process start
 ## Subdirectories & System Boundaries
 
 - internal: [./internal/README.md](./internal/README.md) - Every package besides `main`: `cli` (the program as a function), `gateway` (Upstreams, the MCP server, OAuth, Code mode), `config` (the Config file), `credentials` (stored Credentials and their renewal), `sandbox` (Scripts), `audit` (the Audit log), the helpers `statedir`, `atomicfile` and `chars`, and `mcptest` (fake Upstreams for tests).
+- pages: [./pages](./pages) - What GitHub Pages serves at `https://marvell.github.io/sprut/`, published by the `pages` job of `.github/workflows/ci.yml` from each push to `main` that passes `check`. It holds `oauth/client-metadata.json`, sprut's Client ID Metadata Document, whose URL there is the client ID that `internal/gateway` sends (`clientMetadataURL`).
 
 ## Global Invariants
 

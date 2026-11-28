@@ -45,7 +45,7 @@ type Upstream struct {
 // OAuth is how sprut logs in to an OAuth Upstream, where the Config says.
 // Its JSON is the Config's "oauth".
 type OAuth struct {
-	// A pre-registered client, in place of Dynamic Client Registration.
+	// A pre-registered client, in place of the one a Login finds.
 	ClientID     string `json:"clientId,omitempty"`
 	ClientSecret string `json:"clientSecret,omitempty"`
 	// The scopes to request, in place of those the Upstream asks for; nil

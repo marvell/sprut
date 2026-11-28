@@ -30,7 +30,9 @@ type Credentials struct {
 
 	TokenURL  string           `json:"token_url"`
 	AuthStyle oauth2.AuthStyle `json:"auth_style"`
-	// The client that Dynamic Client Registration issued, if any.
+	// The client that the Login found, if the Config names none: the Client
+	// ID Metadata Document's, or the one that Dynamic Client Registration
+	// issued.
 	ClientID     string `json:"client_id,omitempty"`
 	ClientSecret string `json:"client_secret,omitempty"`
 

@@ -40,7 +40,8 @@ var Secrets = []string{ClientSecret, Code, AccessToken, RefreshToken}
 // metadata, Dynamic Client Registration, an authorization endpoint that
 // redirects straight to the callback, a token endpoint that also refreshes,
 // rotating the refresh token, and an MCP endpoint at /mcp that answers 401
-// to any request without a live access token.
+// to any request without a live access token. It can also take a client
+// that is a Client ID Metadata Document (see TakeMetadataClient).
 //
 // It honours only the refresh token it issued last, so one fake serves one
 // set of Credentials that is renewed; renewable Credentials of another
@@ -59,6 +60,8 @@ type OAuthUpstream struct {
 	rejected   int        // requests to /mcp answered 401
 
 	registrations  int        // client registrations so far
+	metadataClient string     // the client that is a Client ID Metadata Document, if one is taken
+	noRegistration bool       // whether there is no Dynamic Client Registration
 	secret         string     // the client secret the token endpoint accepts
 	challengeScope string     // the scope a 401 names, if any
 	supported      []string   // the Protected Resource Metadata's scopes_supported; nil leaves it out
@@ -130,24 +133,36 @@ func StartOAuthOn(t testing.TB, host string) *OAuthUpstream {
 		if u.offline {
 			scopes = append(scopes, "offline_access")
 		}
+		metadataClient, noRegistration := u.metadataClient != "", u.noRegistration
 		u.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{
+		meta := map[string]any{
 			"scopes_supported": scopes,
 			"authorization_response_iss_parameter_supported": issParam,
 			"issuer":                                issuer,
 			"authorization_endpoint":                u.Base + "/authorize",
 			"token_endpoint":                        u.Base + "/token",
-			"registration_endpoint":                 u.Base + "/register",
 			"response_types_supported":              []string{"code"},
 			"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 			"code_challenge_methods_supported":      []string{"S256"},
 			"token_endpoint_auth_methods_supported": []string{"client_secret_post"},
-		})
+		}
+		if !noRegistration {
+			meta["registration_endpoint"] = u.Base + "/register"
+		}
+		if metadataClient {
+			meta["client_id_metadata_document_supported"] = true
+			meta["token_endpoint_auth_methods_supported"] = []string{"none", "client_secret_post"}
+		}
+		writeJSON(w, http.StatusOK, meta)
 	})
 	mux.HandleFunc("POST /register", func(w http.ResponseWriter, r *http.Request) {
 		u.mu.Lock()
-		fail := u.failRegister
+		fail, noRegistration := u.failRegister, u.noRegistration
 		u.mu.Unlock()
+		if noRegistration {
+			http.NotFound(w, r)
+			return
+		}
 		if fail != "" {
 			writeEcho(w, fail, "invalid_client_metadata")
 			return
@@ -173,7 +188,11 @@ func StartOAuthOn(t testing.TB, host string) *OAuthUpstream {
 	})
 	mux.HandleFunc("GET /authorize", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if q.Get("client_id") != ClientID || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
+		u.mu.Lock()
+		metadataClient := u.metadataClient
+		u.mu.Unlock()
+		known := q.Get("client_id") == ClientID || metadataClient != "" && q.Get("client_id") == metadataClient
+		if !known || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" {
 			http.Error(w, "bad authorization request", http.StatusBadRequest)
 			return
 		}
@@ -207,14 +226,18 @@ func StartOAuthOn(t testing.TB, host string) *OAuthUpstream {
 		}
 		u.mu.Lock()
 		challenge, secret, fail := u.challenge, u.secret, u.failExchange
+		public := u.publicClient()
 		u.mu.Unlock()
 		if fail != "" {
 			writeEcho(w, fail, "invalid_grant")
 			return
 		}
+		client := r.PostForm.Get("client_secret") == secret
+		if public != "" {
+			client = isPublicClient(r.PostForm, public)
+		}
 		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-		if r.PostForm.Get("grant_type") != "authorization_code" || r.PostForm.Get("code") != Code ||
-			r.PostForm.Get("client_secret") != secret ||
+		if r.PostForm.Get("grant_type") != "authorization_code" || r.PostForm.Get("code") != Code || !client ||
 			base64.RawURLEncoding.EncodeToString(sum[:]) != challenge {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_grant"})
 			return
@@ -326,7 +349,12 @@ func (u *OAuthUpstream) serveRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	u.mu.Lock()
 	failWith, current, release, secret := u.failWith, u.refresh, u.release, u.secret
+	public := u.publicClient()
 	u.mu.Unlock()
+	client := r.PostForm.Get("client_id") == ClientID && r.PostForm.Get("client_secret") == secret
+	if public != "" {
+		client = isPublicClient(r.PostForm, public)
+	}
 	switch {
 	case failWith == "hang":
 		<-release
@@ -338,8 +366,7 @@ func (u *OAuthUpstream) serveRefresh(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			_ = conn.Close()
 		}
-	case failWith == "invalid_grant" || r.PostForm.Get("refresh_token") != current ||
-		r.PostForm.Get("client_id") != ClientID || r.PostForm.Get("client_secret") != secret:
+	case failWith == "invalid_grant" || r.PostForm.Get("refresh_token") != current || !client:
 		writeEcho(w, "json", "invalid_grant")
 	default:
 		writeJSON(w, http.StatusOK, u.Issue())
@@ -467,6 +494,47 @@ func (u *OAuthUpstream) Registrations() int {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return u.registrations
+}
+
+// TakeMetadataClient makes the Authorization Server say that it takes
+// Client ID Metadata Documents, and take the client whose ID is id as one:
+// a public client, which names itself in the form of each token request and
+// sends no secret. The fake fetches no document.
+func (u *OAuthUpstream) TakeMetadataClient(id string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.metadataClient = id
+}
+
+// NoRegistration takes Dynamic Client Registration away: the metadata names
+// no registration endpoint, and there is none.
+func (u *OAuthUpstream) NoRegistration() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.noRegistration = true
+}
+
+// AuthorizedClient returns the client_id of the last authorization request.
+func (u *OAuthUpstream) AuthorizedClient() string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.authorizeQuery.Get("client_id")
+}
+
+// publicClient returns the ID of the client that the last authorization
+// request named, if it is the one taken as a Client ID Metadata Document,
+// and "" otherwise. The caller holds u.mu.
+func (u *OAuthUpstream) publicClient() string {
+	if id := u.authorizeQuery.Get("client_id"); id != "" && id == u.metadataClient {
+		return id
+	}
+	return ""
+}
+
+// isPublicClient reports whether form, of a token request, names id as its
+// client and sends no secret.
+func isPublicClient(form url.Values, id string) bool {
+	return form.Get("client_id") == id && !form.Has("client_secret")
 }
 
 // AcceptClientSecret makes the token endpoint accept secret, and only it,

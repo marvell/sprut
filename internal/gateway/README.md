@@ -266,9 +266,19 @@ Login:
 
 - `Login` fails first with why the Upstream is not an OAuth Upstream, or why the
   Store can't be located (`Auth.store`).
-- The Config's client is used if it names one; otherwise one is registered with
-  Dynamic Client Registration, and only that one is stored in the Credentials
-  (`preregisteredClient`, `Auth.Login`).
+- The Config's client is used if it names one. Otherwise the client is the
+  Client ID Metadata Document at `clientMetadataURL`, if the Authorization
+  Server's metadata says it takes those, and else one registered with Dynamic
+  Client Registration. Only a client that is not the Config's is stored in the
+  Credentials (`preregisteredClient`, `Auth.Login`).
+- `clientMetadataURL` is where GitHub Pages serves
+  `pages/oauth/client-metadata.json` (the `pages` job of `ci.yml`). The
+  document's `client_id` must be that URL, and its `redirect_uris` must hold
+  the callback's URL without its port.
+- The Credentials of the Client ID Metadata Document's client hold
+  `oauth2.AuthStyleInParams`, not the style the SDK leaves unset, so a renewal
+  names the client in the form at its first request (`NewTokenSource` in
+  `Auth.Login`).
 - A new Login requests the scopes the stored Credentials already had, on top of
   the Config's or the discovered ones (`ScopeFilter` in `Auth.Login`, `union`).
 - The callback server accepts exactly one callback: the first `GET /callback`

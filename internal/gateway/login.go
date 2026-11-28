@@ -33,14 +33,22 @@ const (
 	callbackTimeout = 5 * time.Minute
 	// maxMetadataBytes bounds the metadata read, as the SDK bounds it.
 	maxMetadataBytes = 1 << 20
+	// clientMetadataURL is the client ID of every sprut at an Authorization
+	// Server that takes Client ID Metadata Documents: the URL at which GitHub
+	// Pages serves pages/oauth/client-metadata.json, which the server reads
+	// in place of a registration. Credentials are issued to this ID, so a
+	// sprut with another one renews none of them: every user logs in again.
+	clientMetadataURL = "https://marvell.github.io/sprut/oauth/client-metadata.json"
 )
 
 // Login runs the Login for the OAuth Upstream and stores the Credentials it
-// gets. It uses the client that its Config names, or registers one with
-// Dynamic Client Registration, prints the Authorization Server's issuer, the
-// scopes and the authorization URL to prompt, opens the URL if browser is
-// set, and waits up to callbackTimeout for the Authorization Server to
-// redirect the user's browser to a callback on a loopback port.
+// gets. It uses the client that its Config names; without one, it is the
+// client of its Client ID Metadata Document if the Authorization Server
+// takes those, and else registers one with Dynamic Client Registration. It
+// prints the Authorization Server's issuer, the scopes and the authorization
+// URL to prompt, opens the URL if browser is set, and waits up to
+// callbackTimeout for the Authorization Server to redirect the user's
+// browser to a callback on a loopback port.
 func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, version string, log *slog.Logger) error {
 	store, err := a.store()
 	if err != nil {
@@ -148,14 +156,23 @@ func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, versio
 				AuthStyle: cfg.Endpoint.AuthStyle,
 			}
 			if preregistered == nil {
-				// Only a registered client is stored: the Config's is read
-				// from the Config each time.
+				// Only a client that the Login found is stored: the Config's
+				// is read from the Config each time.
 				creds.ClientID, creds.ClientSecret = cfg.ClientID, cfg.ClientSecret
+			}
+			if cfg.ClientID == clientMetadataURL {
+				// The SDK leaves the style of this client for oauth2 to find
+				// by trying. It has no secret, so it names itself in the form
+				// (RFC 6749, section 4.1.3), and renewal need not try.
+				creds.AuthStyle = oauth2.AuthStyleInParams
 			}
 			return oauth2.StaticTokenSource(tok), nil
 		},
 	}
 	if preregistered == nil {
+		// Set only without a client from the Config: the SDK picks the
+		// document before that one too, and a registration after both.
+		cfg.ClientIDMetadataDocumentConfig = &auth.ClientIDMetadataDocumentConfig{URL: clientMetadataURL}
 		cfg.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{
 			Metadata: &oauthex.ClientRegistrationMetadata{
 				ClientName:      "sprut",
@@ -200,7 +217,8 @@ func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, versio
 }
 
 // preregisteredClient returns the client that u's Config registers, or nil
-// if it names none and Dynamic Client Registration is to make one.
+// if it names none and the Login is to find one: the Client ID Metadata
+// Document's, or one that Dynamic Client Registration makes.
 func preregisteredClient(u config.Upstream) *oauthex.ClientCredentials {
 	if u.OAuth == nil || u.OAuth.ClientID == "" {
 		return nil
