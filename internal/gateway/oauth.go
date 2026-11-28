@@ -419,6 +419,41 @@ func (t withResource) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Method != http.MethodPost || req.Body == nil {
 		return t.next.RoundTrip(req)
 	}
+	req, err := withForm(req, func(form url.Values) { form.Set("resource", t.resource) })
+	if err != nil {
+		return nil, err
+	}
+	return t.next.RoundTrip(req)
+}
+
+// clientInForm names the client id in the form of the token requests it
+// sends through next, where oauth2 names it in a Basic header without a
+// secret. A client without a secret names itself in the form (RFC 6749,
+// section 4.1.3), but the SDK leaves the style of the Client ID Metadata
+// Document's client for oauth2 to find, and it tries the header first: the
+// authorization code would be sent twice, and a server may take it once.
+type clientInForm struct {
+	id   string
+	next http.RoundTripper
+}
+
+func (t clientInForm) RoundTrip(req *http.Request) (*http.Response, error) {
+	// oauth2 escapes the two as a form does (RFC 6749, section 2.3.1).
+	user, secret, ok := req.BasicAuth()
+	if !ok || user != url.QueryEscape(t.id) || secret != "" || req.Method != http.MethodPost || req.Body == nil {
+		return t.next.RoundTrip(req)
+	}
+	req, err := withForm(req, func(form url.Values) { form.Set("client_id", t.id) })
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Del("Authorization")
+	return t.next.RoundTrip(req)
+}
+
+// withForm returns a copy of req, a request with a form as its body, with
+// the form as edit leaves it. It reads req's body to its end and closes it.
+func withForm(req *http.Request, edit func(url.Values)) (*http.Request, error) {
 	body, err := io.ReadAll(req.Body)
 	_ = req.Body.Close()
 	if err != nil {
@@ -428,11 +463,11 @@ func (t withResource) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	form.Set("resource", t.resource)
+	edit(form)
 	encoded := form.Encode()
 	req = req.Clone(req.Context())
 	req.Body = io.NopCloser(strings.NewReader(encoded))
 	req.ContentLength = int64(len(encoded))
 	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(encoded)), nil }
-	return t.next.RoundTrip(req)
+	return req, nil
 }

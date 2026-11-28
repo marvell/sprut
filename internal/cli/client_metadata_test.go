@@ -19,7 +19,8 @@ const (
 	pagesURL = "https://marvell.github.io/sprut/"
 	// clientMetadataURL is sprut's client ID at an Authorization Server that
 	// takes Client ID Metadata Documents. It is spelled out here, so that
-	// changing it takes a decision: Credentials are issued to it.
+	// changing it takes a decision: Credentials issued to it are renewed as
+	// it, so its document must stay where it is for as long as any live.
 	clientMetadataURL = pagesURL + "oauth/client-metadata.json"
 )
 
@@ -36,6 +37,11 @@ func TestUpstreamLoginWithoutARegistrationEndpointUsesTheClientIDMetadataDocumen
 	mustLogin(t, u, env, config)
 	if got := u.AuthorizedClient(); got != clientMetadataURL {
 		t.Errorf("client_id of the authorization request = %q, want %q", got, clientMetadataURL)
+	}
+	// The code is sent once: a server may take it only once, whatever it
+	// then says of the client.
+	if n := u.CodeExchanges(); n != 1 {
+		t.Errorf("code exchange requests = %d, want 1", n)
 	}
 
 	// Renewal names the same client, in the form and at the first try.

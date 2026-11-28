@@ -274,11 +274,18 @@ Login:
 - `clientMetadataURL` is where GitHub Pages serves
   `pages/oauth/client-metadata.json` (the `pages` job of `ci.yml`). The
   document's `client_id` must be that URL, and its `redirect_uris` must hold
-  the callback's URL without its port.
-- The Credentials of the Client ID Metadata Document's client hold
-  `oauth2.AuthStyleInParams`, not the style the SDK leaves unset, so a renewal
-  names the client in the form at its first request (`NewTokenSource` in
+  the callback's URL without its port. Credentials issued to that client are
+  renewed as it (`storedCredentials.client`), whatever `clientMetadataURL` is
+  by then, so a document must stay at its URL for as long as any of them live.
+- The Client ID Metadata Document's client names itself in the form of every
+  token request, at the first try. At a Login, `clientInForm` moves its ID
+  there from the Basic header that oauth2 tries first, so the authorization
+  code is sent once. Its Credentials hold `oauth2.AuthStyleInParams`, not the
+  style the SDK leaves unset, so a renewal does the same (`NewTokenSource` in
   `Auth.Login`).
+- A Login to an Authorization Server that neither registers a client nor takes
+  a Client ID Metadata Document fails with the remedy, a pre-registered
+  client. The case is known by the text of the SDK's error (`noClientError`).
 - A new Login requests the scopes the stored Credentials already had, on top of
   the Config's or the discovered ones (`ScopeFilter` in `Auth.Login`, `union`).
 - The callback server accepts exactly one callback: the first `GET /callback`

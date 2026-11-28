@@ -179,6 +179,27 @@ func TestUpstreamLoginRefusedClientRegistrationSuggestsAPreregisteredClient(t *t
 	wantNoSecrets(t, "upstream login stderr", stderr, leakySecrets...)
 }
 
+// A server with no way for sprut to become its client by itself: the user
+// is told the one way left.
+func TestUpstreamLoginToAServerThatTakesNoClientOfSprutsSuggestsAPreregisteredClient(t *testing.T) {
+	t.Parallel()
+	u := mcptest.StartOAuth(t)
+	u.NoRegistration()
+	config := writeConfig(t, map[string]any{"fake": map[string]any{"url": u.URL}})
+
+	code, _, stderr := runSprut(t, []string{"XDG_STATE_HOME=" + t.TempDir()},
+		"upstream", "login", "fake", "--no-browser", "-c", config)
+
+	if code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	for _, want := range []string{"registers no client and takes no Client ID Metadata Document", "--oauth-client-id"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+}
+
 func TestUpstreamLoginIgnoresCallbacksThatAreNotTheOneItWaitsFor(t *testing.T) {
 	t.Parallel()
 	u := mcptest.StartOAuth(t)

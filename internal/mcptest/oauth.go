@@ -62,6 +62,7 @@ type OAuthUpstream struct {
 	registrations  int        // client registrations so far
 	metadataClient string     // the client that is a Client ID Metadata Document, if one is taken
 	noRegistration bool       // whether there is no Dynamic Client Registration
+	exchanges      int        // code exchange requests so far
 	secret         string     // the client secret the token endpoint accepts
 	challengeScope string     // the scope a 401 names, if any
 	supported      []string   // the Protected Resource Metadata's scopes_supported; nil leaves it out
@@ -225,6 +226,7 @@ func StartOAuthOn(t testing.TB, host string) *OAuthUpstream {
 			return
 		}
 		u.mu.Lock()
+		u.exchanges++
 		challenge, secret, fail := u.challenge, u.secret, u.failExchange
 		public := u.publicClient()
 		u.mu.Unlock()
@@ -519,6 +521,14 @@ func (u *OAuthUpstream) AuthorizedClient() string {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return u.authorizeQuery.Get("client_id")
+}
+
+// CodeExchanges returns how many requests to exchange an authorization
+// code there were so far, refused ones included.
+func (u *OAuthUpstream) CodeExchanges() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.exchanges
 }
 
 // publicClient returns the ID of the client that the last authorization

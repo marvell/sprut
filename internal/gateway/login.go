@@ -36,9 +36,14 @@ const (
 	// clientMetadataURL is the client ID of every sprut at an Authorization
 	// Server that takes Client ID Metadata Documents: the URL at which GitHub
 	// Pages serves pages/oauth/client-metadata.json, which the server reads
-	// in place of a registration. Credentials are issued to this ID, so a
-	// sprut with another one renews none of them: every user logs in again.
+	// in place of a registration. Credentials issued to this ID are renewed
+	// as it, by a sprut with another one too: its document must stay at
+	// this URL for as long as any of them live.
 	clientMetadataURL = "https://marvell.github.io/sprut/oauth/client-metadata.json"
+	// noClientError is in the SDK's error (v1.8.0), which has no type, when
+	// an Authorization Server neither registers a client nor takes a Client
+	// ID Metadata Document, and the Config names no client.
+	noClientError = "no configured client registration methods are supported"
 )
 
 // Login runs the Login for the OAuth Upstream and stores the Credentials it
@@ -143,7 +148,7 @@ func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, versio
 		},
 		RequestRefreshToken:   true,
 		AcceptUnadvertisedIss: true,
-		Client:                oauthClient(recorder),
+		Client:                oauthClient(clientInForm{id: clientMetadataURL, next: recorder}),
 		// Called with the final client and token once the code is exchanged:
 		// all that the Credentials need. The source is static: refreshing
 		// during the Login would rotate the refresh token stored, and serve
@@ -162,8 +167,8 @@ func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, versio
 			}
 			if cfg.ClientID == clientMetadataURL {
 				// The SDK leaves the style of this client for oauth2 to find
-				// by trying. It has no secret, so it names itself in the form
-				// (RFC 6749, section 4.1.3), and renewal need not try.
+				// by trying. It names itself in the form (see clientInForm),
+				// and renewal need not try either.
 				creds.AuthStyle = oauth2.AuthStyleInParams
 			}
 			return oauth2.StaticTokenSource(tok), nil
@@ -200,6 +205,10 @@ func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, versio
 		if status := recorder.RegistrationRefused(); status != 0 {
 			return fmt.Errorf("client registration refused (HTTP %d): the authorization server may register only clients it knows; "+
 				"log in as a pre-registered client, which `sprut upstream add --oauth-client-id` or the config's oauth.clientId names", status)
+		}
+		if strings.Contains(err.Error(), noClientError) {
+			return errors.New("the authorization server registers no client and takes no Client ID Metadata Document; " +
+				"log in as a pre-registered client, which `sprut upstream add --oauth-client-id` or the config's oauth.clientId names")
 		}
 		return oauthError(err)
 	}

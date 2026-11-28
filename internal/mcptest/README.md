@@ -112,7 +112,7 @@ Every fake MCP server is built by `NewServer` and offers the tools `echo`
 - Observations: `Refreshes() []url.Values`, `Rejected() int`,
   `MCPAuth() []string`, `GrantTypes() []string`, `Registrations() int`,
   `RequestedScope() (string, bool)`, `AppType() string`,
-  `AuthorizedClient() string`.
+  `AuthorizedClient() string`, `CodeExchanges() int`.
 
 ## Invariants
 
