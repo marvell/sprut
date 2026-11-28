@@ -38,6 +38,36 @@ jobs:
       - name: mise run check
         run: mise run check
 
+  # Publishes pages/ at https://marvell.github.io/sprut/. It holds sprut's
+  # Client ID Metadata Document, which Authorization Servers read at a Login.
+  # Only a tree that passed check is published: the tests hold the document
+  # to what a Login sends.
+  pages:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # One deployment at a time, and none cut short.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: pages
+
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
   release:
     needs: check
     if: startsWith(github.ref, 'refs/tags/v')
