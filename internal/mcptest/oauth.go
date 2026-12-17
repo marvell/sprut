@@ -68,6 +68,7 @@ type OAuthUpstream struct {
 	supported      []string   // the Protected Resource Metadata's scopes_supported; nil leaves it out
 	offline        bool       // whether the Authorization Server advertises offline_access
 	authorizeQuery url.Values // of the last authorization request, whose scope tokens are issued with
+	grantScope     string     // the scope tokens are issued with instead, if set
 	requireScope   string     // the scope /mcp answers 403 insufficient_scope without, if any
 
 	prmIssuer string               // the issuer the Protected Resource Metadata names, if not Base
@@ -314,6 +315,9 @@ func (u *OAuthUpstream) Issue() map[string]any {
 		access, refresh = access+n, refresh+n
 	}
 	scope := u.authorizeQuery.Get("scope")
+	if u.grantScope != "" {
+		scope = u.grantScope
+	}
 	u.live[access] = liveToken{expiry: time.Now().Add(time.Duration(u.expiresIn) * time.Second), scope: scope}
 	u.refresh = refresh
 	resp := map[string]any{
@@ -578,6 +582,14 @@ func (u *OAuthUpstream) RequireScope(scope string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.requireScope = scope
+}
+
+// GrantScope makes every token from now on be issued with scope, whatever
+// the authorization request asked for, and the token response say so.
+func (u *OAuthUpstream) GrantScope(scope string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.grantScope = scope
 }
 
 // RequestedScope returns the scope parameter of the last authorization

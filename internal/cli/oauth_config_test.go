@@ -91,7 +91,22 @@ func sameScopes(a, b string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(strings.Fields(a))), slices.Sorted(slices.Values(strings.Fields(b))))
 }
 
-func TestServeReportsInsufficientScopeWithALoginHintAndTheNextLoginKeepsTheGrantedScopes(t *testing.T) {
+func TestUpstreamLoginDoesNotRequestScopesThatTheLastLoginWasGrantedUnasked(t *testing.T) {
+	t.Parallel()
+	u := mcptest.StartOAuth(t)
+	// Like Datadog's: it offers no scope to request, its token response names
+	// each permission of the user as a scope, and it refuses a request for those.
+	u.OfferScopes("", nil)
+	u.GrantScope("dashboards_read monitors_read")
+	l := logInTo(t, u, 3600)
+
+	mustLogin(t, u, l.env, l.config)
+	if got, has := u.RequestedScope(); has {
+		t.Errorf("second Login requested scope = %q, want no scope parameter", got)
+	}
+}
+
+func TestServeReportsInsufficientScopeWithALoginHintAndTheNextLoginKeepsTheRequestedScopes(t *testing.T) {
 	t.Parallel()
 	u := mcptest.StartOAuth(t)
 	u.OfferScopes("read", nil)

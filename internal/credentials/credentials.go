@@ -27,6 +27,10 @@ import (
 type Credentials struct {
 	oauth2.Token
 	Scopes []string `json:"scopes,omitempty"` // granted
+	// The scopes that the Login asked for, which the next one asks for
+	// again. Not those granted: a server may grant a scope that it refuses
+	// in a request.
+	RequestedScopes []string `json:"requested_scopes,omitempty"`
 
 	TokenURL  string           `json:"token_url"`
 	AuthStyle oauth2.AuthStyle `json:"auth_style"`

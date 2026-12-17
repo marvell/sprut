@@ -61,8 +61,8 @@ func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, versio
 	}
 	u, env := a.upstream, a.auths.env
 
-	// A new Login keeps the scopes that the last one got, so that one
-	// after a step-up keeps those it had before.
+	// A new Login asks again for the scopes that the last one asked for, so
+	// that one after a step-up keeps those it had before.
 	stored, err := store.Load(u)
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, versio
 				scopes = u.OAuth.Scopes
 			}
 			if stored != nil {
-				scopes = union(scopes, stored.Scopes)
+				scopes = union(scopes, stored.RequestedScopes)
 			}
 			return scopes
 		},
@@ -155,10 +155,11 @@ func (a *Auth) Login(ctx context.Context, browser bool, prompt io.Writer, versio
 		// renews Credentials that are about to expire anyway.
 		NewTokenSource: func(_ context.Context, cfg *oauth2.Config, tok *oauth2.Token) (oauth2.TokenSource, error) {
 			creds = &credentials.Credentials{
-				Token:     *tok,
-				Scopes:    grantedScopes(tok, cfg.Scopes),
-				TokenURL:  cfg.Endpoint.TokenURL,
-				AuthStyle: cfg.Endpoint.AuthStyle,
+				Token:           *tok,
+				Scopes:          grantedScopes(tok, cfg.Scopes),
+				RequestedScopes: cfg.Scopes,
+				TokenURL:        cfg.Endpoint.TokenURL,
+				AuthStyle:       cfg.Endpoint.AuthStyle,
 			}
 			if preregistered == nil {
 				// Only a client that the Login found is stored: the Config's
