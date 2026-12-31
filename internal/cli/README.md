@@ -94,11 +94,13 @@ its own.
 - `--check`: start every enabled Upstream, as `serve` would, and say whether
   it works.
 - `--startup-timeout`.
-- Output: a table with the columns `NAME`, `TRANSPORT`, `TARGET`, `STATE`,
-  `AUTH`. `STATE` is `enabled`, `disabled`, `skipped: <reason>`, or with
-  `--check` `ok (<n> tools)`, `needs login` or `failed: <error>`. `AUTH` is
-  `-`, `no credentials`, `<reason>; <remedy>`, `error: <error>` or
-  `logged in, access token ...`.
+- Output (`upstream.go:printReports`): a table with the columns `NAME`,
+  `STATE`, `AUTH`, `TARGET`. `STATE` is `enabled`, `disabled`, `skipped`, or
+  with `--check` `ok (<n> tools)`, `needs login` or `failed`. `AUTH` is `-`,
+  `no credentials`, `logged in`, `needs login` or `error`. Below the table,
+  after an empty line, a line `<name>: <note>` for each reason, error or
+  remedy, and for the expiry of an access token that can't be renewed
+  (`upstream.go:notes`): one in a cell would widen its column in every row.
 
 `upstream login <upstream>` (`upstream_login.go:loginCommand`):
 
@@ -176,8 +178,8 @@ Prints `<name>: logged out` or `<name>: no credentials`.
   (`upstream_switch.go:switchCommand`).
 - `upstream list` tolerates a missing Config (`fs.ErrNotExist`) and prints
   nothing when there are no entries. Credentials that cannot be read show as
-  `error: ...` in `AUTH` and do not fail the list (`upstream.go:listCommand`,
-  `auth`).
+  `error` in `AUTH`, with the error below the table, and do not fail the list
+  (`upstream.go:auth`, `notes`).
 - `upstream login` and `logout` resolve a disabled Upstream too, so that it
   can be enabled logged in (`upstream_login.go:upstreamAuth`).
 - The login remedy text is `run: sprut upstream login [-c <path>] <name>`,

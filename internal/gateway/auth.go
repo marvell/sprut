@@ -117,7 +117,6 @@ func (a *Auth) Status() AuthStatus {
 	return AuthStatus{
 		State:     AuthLoggedIn,
 		Expiry:    c.Expiry,
-		Expired:   c.Expired(),
 		Renewable: c.RefreshToken != "",
 	}
 }

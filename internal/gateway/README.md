@@ -79,7 +79,7 @@ Diagnostics:
   every entry the Gateway starts.
 - `type Report struct { Entry config.Entry; Auth AuthStatus; Health *Health }`.
 - `func AllWork(reports []Report) bool`: whether every checked entry works.
-- `type AuthStatus struct { State AuthState; Expiry time.Time; Expired bool; Renewable bool; Err error; Reason, Remedy string }`.
+- `type AuthStatus struct { State AuthState; Expiry time.Time; Renewable bool; Err error; Reason, Remedy string }`.
 - `type AuthState int`: `AuthNotOAuth` (zero value), `AuthNoCredentials`,
   `AuthLoggedIn`, `AuthDead`, `AuthUnreadable`.
 

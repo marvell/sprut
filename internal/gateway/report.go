@@ -55,11 +55,8 @@ func AllWork(reports []Report) bool {
 type AuthStatus struct {
 	State AuthState
 	// Expiry is when the access token of AuthLoggedIn expires, zero if it
-	// doesn't.
+	// doesn't. It is past only if Renewable.
 	Expiry time.Time
-	// Expired reports whether the access token of AuthLoggedIn has expired,
-	// which leaves the Credentials usable only if Renewable.
-	Expired bool
 	// Renewable reports whether AuthLoggedIn Credentials have a refresh
 	// token.
 	Renewable bool

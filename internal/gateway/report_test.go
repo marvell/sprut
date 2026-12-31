@@ -87,7 +87,7 @@ func TestReportsDescribeTheCredentialsOfEachOAuthUpstream(t *testing.T) {
 		"secret":   {State: gateway.AuthNotOAuth},
 		"none":     {State: gateway.AuthNoCredentials},
 		"valid":    {State: gateway.AuthLoggedIn, Expiry: future, Renewable: true},
-		"stale":    {State: gateway.AuthLoggedIn, Expiry: past, Expired: true, Renewable: true},
+		"stale":    {State: gateway.AuthLoggedIn, Expiry: past, Renewable: true},
 		"forever":  {State: gateway.AuthLoggedIn},
 		"dead":     {State: gateway.AuthDead, Reason: credentials.ReasonExpired, Remedy: "log in to dead"},
 		"paused":   {State: gateway.AuthLoggedIn, Expiry: future, Renewable: true},
@@ -105,7 +105,7 @@ func TestReportsDescribeTheCredentialsOfEachOAuthUpstream(t *testing.T) {
 			continue
 		}
 		w := want[r.Entry.Name]
-		if got.State != w.State || !got.Expiry.Equal(w.Expiry) || got.Expired != w.Expired ||
+		if got.State != w.State || !got.Expiry.Equal(w.Expiry) ||
 			got.Renewable != w.Renewable || got.Reason != w.Reason || got.Remedy != w.Remedy || got.Err != nil {
 			t.Errorf("%s: auth = %+v, want %+v", r.Entry.Name, got, w)
 		}

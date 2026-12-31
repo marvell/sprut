@@ -65,13 +65,7 @@ func listCommand(env []string, stdout io.Writer) *ucli.Command {
 				check = checkOptions(cmd, env)
 			}
 			reports := gateway.Reports(ctx, c.Entries, openAuths(env), check)
-			w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "NAME\tTRANSPORT\tTARGET\tSTATE\tAUTH")
-			for _, r := range reports {
-				e := r.Entry
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", e.Name, orDash(string(e.Transport)), orDash(target(e)), state(r), auth(r.Auth))
-			}
-			if err := w.Flush(); err != nil {
+			if err := printReports(stdout, reports); err != nil {
 				return err
 			}
 			if !gateway.AllWork(reports) {
@@ -80,6 +74,31 @@ func listCommand(env []string, stdout io.Writer) *ucli.Command {
 			return nil
 		},
 	}
+}
+
+// printReports prints a table of reports to w, a row each, then a line for
+// each of their notes. A column is as wide as its longest cell, so the
+// cells hold only short words, but for TARGET: it is last, where a long one
+// widens no other row. Whatever text can be long is a note.
+func printReports(w io.Writer, reports []gateway.Report) error {
+	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(table, "NAME\tSTATE\tAUTH\tTARGET")
+	var below strings.Builder
+	for _, r := range reports {
+		e := r.Entry
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", e.Name, state(r), auth(r.Auth), orDash(target(e)))
+		for _, note := range notes(r) {
+			_, _ = fmt.Fprintf(&below, "%s: %s\n", e.Name, oneLine(note))
+		}
+	}
+	if err := table.Flush(); err != nil {
+		return err
+	}
+	if below.Len() == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "\n%s", below.String())
+	return err
 }
 
 // checkOptions are how cmd checks Upstreams, with their failures not
@@ -93,7 +112,7 @@ func checkOptions(cmd *ucli.Command, env []string) *gateway.StartOptions {
 	}
 }
 
-// health is how h fared, as list --check shows it in STATE.
+// health is how h fared, with the error if it failed.
 func health(h *gateway.Health) string {
 	switch h.State {
 	case gateway.HealthWorks:
@@ -135,7 +154,7 @@ func checkWritten(ctx context.Context, cmd *ucli.Command, c *config.Config, env 
 }
 
 // oneLine is s with every run of whitespace, line breaks included, made
-// one space, so that it fits in a table cell.
+// one space.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
@@ -149,16 +168,17 @@ func target(e config.Entry) string {
 }
 
 // state is what list shows in STATE for r: how it fared if checked, else
-// whether the Gateway starts it, or why not.
+// whether the Gateway starts it. Why not is in its notes.
 func state(r gateway.Report) string {
-	if r.Health != nil {
-		return health(r.Health)
-	}
 	switch {
+	case r.Health != nil && r.Health.State == gateway.HealthFailed:
+		return "failed"
+	case r.Health != nil:
+		return health(r.Health)
 	case r.Entry.Disabled:
 		return "disabled"
 	case r.Entry.Skipped != "":
-		return "skipped: " + r.Entry.Skipped
+		return "skipped"
 	}
 	return "enabled"
 }
@@ -173,23 +193,33 @@ func auth(a gateway.AuthStatus) string {
 	case gateway.AuthNoCredentials:
 		return "no credentials"
 	case gateway.AuthDead:
-		return a.Reason + "; " + a.Remedy
+		return "needs login"
 	case gateway.AuthUnreadable:
-		return "error: " + a.Err.Error()
+		return "error"
 	}
-	s := "logged in, access token "
+	return "logged in"
+}
+
+// notes are what list says below its table about r: why its STATE or AUTH
+// is what it is, and when its Credentials will need a Login. An access token
+// that sprut renews by itself needs no note, expired or not.
+func notes(r gateway.Report) []string {
+	var notes []string
 	switch {
-	case a.Expiry.IsZero():
-		s += "does not expire"
-	case a.Expired:
-		s += "expired " + a.Expiry.Local().Format(time.RFC3339)
-	default:
-		s += "expires " + a.Expiry.Local().Format(time.RFC3339)
+	case r.Health != nil && r.Health.State == gateway.HealthFailed:
+		notes = append(notes, r.Health.Err.Error())
+	case !r.Entry.Disabled && r.Entry.Skipped != "":
+		notes = append(notes, r.Entry.Skipped)
 	}
-	if !a.Renewable {
-		return s + ", not renewable"
+	switch a := r.Auth; {
+	case a.State == gateway.AuthDead:
+		notes = append(notes, a.Reason+"; "+a.Remedy)
+	case a.State == gateway.AuthUnreadable:
+		notes = append(notes, a.Err.Error())
+	case a.State == gateway.AuthLoggedIn && !a.Renewable && !a.Expiry.IsZero():
+		notes = append(notes, "the access token expires "+a.Expiry.Local().Format(time.RFC3339)+" and cannot be renewed")
 	}
-	return s + ", renewable"
+	return notes
 }
 
 func orDash(s string) string {

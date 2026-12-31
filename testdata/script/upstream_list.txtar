@@ -1,6 +1,7 @@
 # sprut upstream list prints every Upstream in the Config, in Config order,
-# with its state and the state of its Credentials. It is offline: it starts
-# no process, contacts no server, and only reads the Credentials.
+# with its state and the state of its Credentials, and below the table why a
+# state is what it is, which is too long for a column. It is offline: it
+# starts no process, contacts no server, and only reads the Credentials.
 env XDG_CONFIG_HOME=$WORK/xdg
 env XDG_STATE_HOME=$WORK/state
 env TZ=UTC
@@ -25,8 +26,9 @@ env SPRUT_CONFIG=
 
 # Credentials that can't be read fail only their own row.
 sprut upstream list -c broken.json
-stdout '^broken +http +https://broken.invalid/mcp +enabled +error: reading credentials .*broken.json: invalid character'
-stdout '^fine +stdio +fake-upstream +enabled +-$'
+stdout '^broken +enabled +error +https://broken.invalid/mcp$'
+stdout '^fine +enabled +- +fake-upstream$'
+stdout '^broken: reading credentials .*broken.json: invalid character'
 ! stderr .
 
 # An empty or missing Config lists nothing, not even the header.
@@ -63,6 +65,7 @@ stderr 'My_Server'
   "notion": {"url": "https://notion.invalid/mcp"},
   "dead": {"url": "https://dead.invalid/mcp"},
   "stale": {"url": "https://stale.invalid/mcp"},
+  "brief": {"url": "https://brief.invalid/mcp"},
   "static": {"url": "https://static.invalid/mcp", "headers": {"authorization": "Bearer x"}},
   "plain": {"url": "http://plain.invalid/mcp"},
   "paused": {"url": "https://paused.invalid/mcp", "disabled": true},
@@ -85,29 +88,40 @@ stderr 'My_Server'
  "token_url": "https://stale.invalid/token", "auth_style": 0,
  "resource": "https://stale.invalid/mcp", "issuer": "https://stale.invalid",
  "config": {"url": "https://stale.invalid/mcp", "scopes": null}}
+-- state/sprut/credentials/brief.json --
+{"access_token": "a", "token_type": "Bearer", "expiry": "2099-01-01T00:00:00Z",
+ "token_url": "https://brief.invalid/token", "auth_style": 0,
+ "resource": "https://brief.invalid/mcp", "issuer": "https://brief.invalid",
+ "config": {"url": "https://brief.invalid/mcp", "scopes": null}}
 -- state/sprut/credentials/paused.json --
 {"access_token": "a", "token_type": "Bearer",
  "token_url": "https://paused.invalid/token", "auth_style": 0,
  "resource": "https://paused.invalid/mcp", "issuer": "https://paused.invalid",
  "config": {"url": "https://paused.invalid/mcp", "scopes": null}}
 -- list.golden --
-NAME    TRANSPORT  TARGET                                        STATE                                    AUTH
-memory  stdio      npx -y @modelcontextprotocol/server-memory    enabled                                  -
-linear  http       https://linear.invalid/mcp                    enabled                                  logged in, access token expires 2099-01-01T00:00:00Z, renewable
-notion  http       https://notion.invalid/mcp                    enabled                                  no credentials
-dead    http       https://dead.invalid/mcp                      enabled                                  the credentials expired and cannot be renewed; run: sprut upstream login dead
-stale   http       https://stale.invalid/mcp                     enabled                                  logged in, access token expired 2000-01-01T00:00:00Z, renewable
-static  http       https://static.invalid/mcp                    enabled                                  -
-plain   http       http://plain.invalid/mcp                      enabled                                  -
-paused  http       https://paused.invalid/mcp                    disabled                                 logged in, access token does not expire, not renewable
-staged  stdio      uvx postgres-mcp                              disabled                                 -
-secret  http       https://secret.invalid/mcp?key=${SECRET_KEY}  skipped: unset variable SECRET_KEY       -
-legacy  sse        https://legacy.invalid/sse                    skipped: SSE transport is not supported  -
+NAME    STATE     AUTH            TARGET
+memory  enabled   -               npx -y @modelcontextprotocol/server-memory
+linear  enabled   logged in       https://linear.invalid/mcp
+notion  enabled   no credentials  https://notion.invalid/mcp
+dead    enabled   needs login     https://dead.invalid/mcp
+stale   enabled   logged in       https://stale.invalid/mcp
+brief   enabled   logged in       https://brief.invalid/mcp
+static  enabled   -               https://static.invalid/mcp
+plain   enabled   -               http://plain.invalid/mcp
+paused  disabled  logged in       https://paused.invalid/mcp
+staged  disabled  -               uvx postgres-mcp
+secret  skipped   -               https://secret.invalid/mcp?key=${SECRET_KEY}
+legacy  skipped   -               https://legacy.invalid/sse
+
+dead: the credentials expired and cannot be renewed; run: sprut upstream login dead
+brief: the access token expires 2099-01-01T00:00:00Z and cannot be renewed
+secret: unset variable SECRET_KEY
+legacy: SSE transport is not supported
 -- small.json --
 {"mcpServers": {"fake": {"command": "fake-upstream", "args": ["--flag"]}}}
 -- small.golden --
-NAME  TRANSPORT  TARGET                STATE    AUTH
-fake  stdio      fake-upstream --flag  enabled  -
+NAME  STATE    AUTH  TARGET
+fake  enabled  -     fake-upstream --flag
 -- broken.json --
 {"mcpServers": {
   "broken": {"url": "https://broken.invalid/mcp"},

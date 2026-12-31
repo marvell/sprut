@@ -9,27 +9,31 @@ cmp stdout healthy.golden
 ! stderr .
 
 # One failing Upstream fails the check, and a hanging one is given up on
-# at --startup-timeout; each is reported in its own row.
+# at --startup-timeout; each is reported in its own row, and why below the
+# table.
 ! sprut upstream list --check --startup-timeout 1s -c broken.json
 status 1
-stdout '^NAME +TRANSPORT +TARGET +STATE +AUTH$'
-stdout '^ok +stdio +fake-upstream +ok \(2 tools\) +-$'
-stdout '^failing +stdio +fake-upstream +failed: \S.* +-$'
-stdout '^hanging +stdio +fake-upstream +failed: startup timed out after 1s +-$'
-stdout '^unset +stdio +fake-upstream +skipped: unset variable SPRUT_TEST_UNSET +-$'
-stdout '^disabled +stdio +fake-upstream +disabled +-$'
+stdout '^NAME +STATE +AUTH +TARGET$'
+stdout '^ok +ok \(2 tools\) +- +fake-upstream$'
+stdout '^failing +failed +- +fake-upstream$'
+stdout '^hanging +failed +- +fake-upstream$'
+stdout '^unset +skipped +- +fake-upstream$'
+stdout '^disabled +disabled +- +fake-upstream$'
+stdout '^failing: \S'
+stdout '^hanging: startup timed out after 1s$'
+stdout '^unset: unset variable SPRUT_TEST_UNSET$'
 ! stderr .
 
 # Without --check, list stays offline: nothing is started.
 sprut upstream list -c broken.json
-stdout '^failing +stdio +fake-upstream +enabled +-$'
-stdout '^hanging +stdio +fake-upstream +enabled +-$'
+stdout '^failing +enabled +- +fake-upstream$'
+stdout '^hanging +enabled +- +fake-upstream$'
 
 # Disabled and skipped Upstreams don't fail the check, and an empty or
 # missing Config checks nothing.
 sprut upstream list --check -c idle.json
-stdout '^unset +stdio +fake-upstream +skipped: unset variable SPRUT_TEST_UNSET +-$'
-stdout '^disabled +stdio +fake-upstream +disabled +-$'
+stdout '^unset +skipped +- +fake-upstream$'
+stdout '^disabled +disabled +- +fake-upstream$'
 sprut upstream list --check -c missing.json
 ! stdout .
 ! stderr .
@@ -44,9 +48,9 @@ status 2
   "two": {"command": "fake-upstream", "args": ["--flag"]}
 }}
 -- healthy.golden --
-NAME  TRANSPORT  TARGET                STATE         AUTH
-one   stdio      fake-upstream         ok (2 tools)  -
-two   stdio      fake-upstream --flag  ok (2 tools)  -
+NAME  STATE         AUTH  TARGET
+one   ok (2 tools)  -     fake-upstream
+two   ok (2 tools)  -     fake-upstream --flag
 -- broken.json --
 {"mcpServers": {
   "ok": {"command": "fake-upstream"},

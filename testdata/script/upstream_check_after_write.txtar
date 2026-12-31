@@ -23,7 +23,7 @@ stdout '^added upstream "failing"$'
 stderr '^warning: upstream "failing": failed: \S'
 ! stdout 'ok \('
 sprut upstream list -c ok.json
-stdout '^failing +stdio +fake-upstream +enabled +-$'
+stdout '^failing +enabled +- +fake-upstream$'
 
 # The check is bounded by --startup-timeout.
 sprut upstream add -c ok.json --startup-timeout 1s -e 'SPRUT_TEST_FAKE_UPSTREAM={"Startup": "hang"}' hanging -- fake-upstream

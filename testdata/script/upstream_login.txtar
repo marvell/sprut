@@ -48,7 +48,7 @@ cmp stdout list.golden
   "static": {"url": "https://static.invalid/mcp", "headers": {"Authorization": "Bearer x"}}
 }}
 -- list.golden --
-NAME    TRANSPORT  TARGET                      STATE    AUTH
-local   stdio      fake-upstream               enabled  -
-remote  http       https://remote.invalid/mcp  enabled  no credentials
-static  http       https://static.invalid/mcp  enabled  -
+NAME    STATE    AUTH            TARGET
+local   enabled  -               fake-upstream
+remote  enabled  no credentials  https://remote.invalid/mcp
+static  enabled  -               https://static.invalid/mcp

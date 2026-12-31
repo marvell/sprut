@@ -191,24 +191,28 @@ sprut doesn't check a disabled entry, so it may be broken; `enable` checks it wi
 
 ```console
 $ sprut upstream list
-NAME      TRANSPORT  TARGET                                      STATE                                AUTH
-memory    stdio      npx -y @modelcontextprotocol/server-memory  enabled                              -
-github    http       https://api.githubcopilot.com/mcp/          skipped: unset variable GITHUB_TOKEN  -
-linear    http       https://mcp.linear.app/mcp                  enabled                              logged in, access token expires 2026-10-08T21:10:00+03:00, renewable
-postgres  stdio      uvx postgres-mcp                            disabled                             -
+NAME      STATE     AUTH       TARGET
+memory    enabled   -          npx -y @modelcontextprotocol/server-memory
+github    skipped   -          https://api.githubcopilot.com/mcp/
+linear    enabled   logged in  https://mcp.linear.app/mcp
+postgres  disabled  -          uvx postgres-mcp
+
+github: unset variable GITHUB_TOKEN
 ```
 
-`TARGET` is the command and its args, or the URL, as the Config writes them, with `${VAR}` references left in. `STATE` says whether `sprut serve` starts the Upstream: `enabled`, `disabled`, or `skipped` and why. `AUTH` is the state of an [OAuth](#oauth) Upstream's Credentials, and `-` for an Upstream that does not use OAuth, or one skipped before sprut can tell; Credentials that can't be read show the error there. It is offline: it starts no Upstream and contacts no server, so Credentials that the server has revoked still read as logged in until a request finds out. An empty or missing Config lists nothing.
+`STATE` says whether `sprut serve` starts the Upstream: `enabled`, `disabled` or `skipped`. `AUTH` is the state of an [OAuth](#oauth) Upstream's Credentials: `logged in`, `no credentials`, `needs login` if they expired and sprut can't renew them, or `error` if it can't read them. It is `-` for an Upstream that does not use OAuth, or one skipped before sprut can tell. `TARGET` is the command and its args, or the URL, as the Config writes them, with `${VAR}` references left in. The lines below the table say why an Upstream is skipped or what is wrong with its Credentials, and when an access token that sprut can't renew expires. It is offline: it starts no Upstream and contacts no server, so Credentials that the server has revoked still read as logged in until a request finds out. An empty or missing Config lists nothing.
 
-`--check` also starts every enabled Upstream at once, as `sprut serve` would, lists its tools and stops it again. In `STATE`, `enabled` becomes `ok (N tools)`, `needs login` (an [OAuth](#oauth) Upstream without Credentials it can use: none, dead ones, or ones the server rejects), or `failed:` and the error; disabled and skipped Upstreams are not started. Each Upstream gets `--startup-timeout` (default `30s`) to start. It exits 1 if any enabled Upstream failed or needs a Login, and 0 otherwise, so it works in scripts:
+`--check` also starts every enabled Upstream at once, as `sprut serve` would, lists its tools and stops it again. In `STATE`, `enabled` becomes `ok (N tools)`, `needs login` (an [OAuth](#oauth) Upstream without Credentials it can use: none, dead ones, or ones the server rejects), or `failed`, with the error below the table; disabled and skipped Upstreams are not started. Each Upstream gets `--startup-timeout` (default `30s`) to start. It exits 1 if any enabled Upstream failed or needs a Login, and 0 otherwise, so it works in scripts:
 
 ```console
 $ sprut upstream list --check
-NAME      TRANSPORT  TARGET                                      STATE                                AUTH
-memory    stdio      npx -y @modelcontextprotocol/server-memory  ok (9 tools)                         -
-github    http       https://api.githubcopilot.com/mcp/          skipped: unset variable GITHUB_TOKEN  -
-linear    http       https://mcp.linear.app/mcp                  needs login                          no credentials
-postgres  stdio      uvx postgres-mcp                            disabled                             -
+NAME      STATE         AUTH            TARGET
+memory    ok (9 tools)  -               npx -y @modelcontextprotocol/server-memory
+github    skipped       -               https://api.githubcopilot.com/mcp/
+linear    needs login   no credentials  https://mcp.linear.app/mcp
+postgres  disabled      -               uvx postgres-mcp
+
+github: unset variable GITHUB_TOKEN
 ```
 
 The Upstreams' own logs are not shown; [`sprut serve --dry-run`](#check-your-config) shows them.
@@ -457,7 +461,7 @@ v0.3 removes the `sprut auth` command group, with no alias:
 | v0.2 | v0.3 |
 | --- | --- |
 | `sprut auth login <upstream>` | `sprut upstream login <upstream>` |
-| `sprut auth login` (no names) | gone: run `sprut upstream login <upstream>` for each Upstream whose `AUTH` in `sprut upstream list` says to |
+| `sprut auth login` (no names) | gone: run `sprut upstream login <upstream>` for each Upstream whose `AUTH` in `sprut upstream list` is `needs login` |
 | `sprut auth logout <upstream>` | `sprut upstream logout <upstream>` |
 | `sprut auth status` | the `AUTH` column of `sprut upstream list` |
 

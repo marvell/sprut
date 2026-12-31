@@ -415,7 +415,7 @@ func TestAnUpstreamThatIsNotAnOAuthUpstreamIsRefusedForTheSameReasonEverywhere(t
 			if code != 0 {
 				t.Errorf("list: exit code = %d, want 0", code)
 			}
-			wantRows(t, stdout, `^up +\S+ +.+ +enabled +-$`)
+			wantRows(t, stdout, `^up +enabled +- +\S`)
 			for _, args := range [][]string{{"login", "--no-browser"}, {"logout"}} {
 				code, _, stderr := runSprut(t, env, append(append([]string{"upstream"}, args...), "up", "-c", config)...)
 				if want := `upstream "up": ` + tc.reason; code != 1 || !strings.Contains(stderr, want) {

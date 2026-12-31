@@ -26,8 +26,10 @@ func TestUpstreamListReportsTheCredentialsOfEachOAuthUpstream(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	wantRows(t, stdout,
-		`^dead +http +\S+ +enabled +the credentials expired and cannot be renewed; `+regexp.QuoteMeta(loginHint(config, "dead"))+`$`,
-		`^valid +http +\S+ +enabled +logged in, access token expires \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\S*, renewable$`,
+		`^dead +enabled +needs login +\S+$`,
+		`^valid +enabled +logged in +\S+$`,
+		`^$`,
+		`^dead: the credentials expired and cannot be renewed; `+regexp.QuoteMeta(loginHint(config, "dead"))+`$`,
 	)
 	wantNoSecrets(t, "upstream list stdout", stdout, mcptest.Secrets...)
 }
@@ -47,8 +49,10 @@ func TestUpstreamListWithoutAHomeDirectorySaysSoForEachOAuthUpstream(t *testing.
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	wantRows(t, stdout,
-		`^local +stdio +.+ +enabled +-$`,
-		`^oauth +http +\S+ +enabled +error: cannot locate the credentials: HOME is not set$`,
+		`^local +enabled +- +\S`,
+		`^oauth +enabled +error +\S+$`,
+		`^$`,
+		`^oauth: cannot locate the credentials: HOME is not set$`,
 	)
 }
 
@@ -68,8 +72,8 @@ func TestUpstreamListCheckReportsWhetherEachHTTPUpstreamWorksBeforeAndAfterALogi
 		t.Errorf("before the Login: exit code = %d, want 1", code)
 	}
 	wantRows(t, stdout,
-		`^oauth +http +\S+ +needs login +no credentials$`,
-		`^plain +http +\S+ +ok \(2 tools\) +no credentials$`,
+		`^oauth +needs login +no credentials +\S+$`,
+		`^plain +ok \(2 tools\) +no credentials +\S+$`,
 	)
 
 	loginAs(t, u, state, config, "oauth")
@@ -78,8 +82,8 @@ func TestUpstreamListCheckReportsWhetherEachHTTPUpstreamWorksBeforeAndAfterALogi
 		t.Errorf("after the Login: exit code = %d, want 0", code)
 	}
 	wantRows(t, stdout,
-		`^oauth +http +\S+ +ok \(2 tools\) +logged in`,
-		`^plain +http +\S+ +ok \(2 tools\) +no credentials$`,
+		`^oauth +ok \(2 tools\) +logged in +\S+$`,
+		`^plain +ok \(2 tools\) +no credentials +\S+$`,
 	)
 	wantNoSecrets(t, "upstream list --check stdout", stdout, mcptest.Secrets...)
 }
@@ -94,20 +98,21 @@ func TestUpstreamListCheckReportsAnUpstreamThatRejectsItsCredentialsAsNeedingALo
 	if code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
-	wantRows(t, stdout, `^fake +http +\S+ +needs login +logged in`)
+	wantRows(t, stdout, `^fake +needs login +logged in +\S+$`)
 }
 
-// wantRows checks that the rows of a table that sprut upstream list
-// printed to stdout, after its header, match want, in order.
+// wantRows checks that the lines that sprut upstream list printed to
+// stdout after the header of its table match want, in order: the rows and,
+// if it has notes, an empty line and the notes.
 func wantRows(t *testing.T, stdout string, want ...string) {
 	t.Helper()
 	got := lines(stdout)
-	if len(got) != len(want)+1 || !regexp.MustCompile(`^NAME +TRANSPORT +TARGET +STATE +AUTH$`).MatchString(got[0]) {
-		t.Fatalf("stdout = %q, want a header and %d rows", stdout, len(want))
+	if len(got) != len(want)+1 || !regexp.MustCompile(`^NAME +STATE +AUTH +TARGET$`).MatchString(got[0]) {
+		t.Fatalf("stdout = %q, want a header and %d lines", stdout, len(want))
 	}
 	for i, pattern := range want {
 		if !regexp.MustCompile(pattern).MatchString(got[i+1]) {
-			t.Errorf("row %d = %q, want it to match %q", i, got[i+1], pattern)
+			t.Errorf("line %d = %q, want it to match %q", i, got[i+1], pattern)
 		}
 	}
 }
@@ -129,8 +134,8 @@ func TestUpstreamListCheckStartsUpstreamsConcurrently(t *testing.T) {
 		t.Errorf("exit code = %d, want 0", code)
 	}
 	wantRows(t, stdout,
-		`^one +stdio +.* +ok \(2 tools\) +-$`,
-		`^three +stdio +.* +ok \(2 tools\) +-$`,
-		`^two +stdio +.* +ok \(2 tools\) +-$`,
+		`^one +ok \(2 tools\) +- +\S`,
+		`^three +ok \(2 tools\) +- +\S`,
+		`^two +ok \(2 tools\) +- +\S`,
 	)
 }
